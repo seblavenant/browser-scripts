@@ -1,0 +1,81 @@
+// ==UserScript==
+// @name         Symfony Dump Expand All
+// @namespace    http://tampermonkey.net/
+// @version      1.0
+// @description  Adds an expand/collapse toggle button next to each Symfony VarDumper output
+// @match        https://localhost/*
+// @match        https://localhost:*/*
+// @match        http://127.0.0.1/*
+// @match        http://127.0.0.1:*/*
+// @grant        none
+// @run-at       document-idle
+// ==/UserScript==
+
+(function () {
+  'use strict';
+
+  const STYLE = document.createElement('style');
+  STYLE.textContent = `
+    .sd-toggle-btn {
+      position: absolute;
+      top: 4px;
+      right: 4px;
+      z-index: 100000;
+      padding: 2px 8px;
+      font: bold 11px Menlo, Monaco, Consolas, monospace;
+      color: #FF8400;
+      background: #2a2a2d;
+      border: 1px solid #FF8400;
+      border-radius: 3px;
+      cursor: pointer;
+      opacity: 0.7;
+      transition: opacity .15s;
+    }
+    .sd-toggle-btn:hover { opacity: 1; }
+  `;
+  document.head.appendChild(STYLE);
+
+  function addButton(dump) {
+    if (dump.querySelector('.sd-toggle-btn')) return;
+
+    dump.style.position = 'relative';
+
+    const btn = document.createElement('button');
+    btn.className = 'sd-toggle-btn';
+    btn.textContent = '▶ Expand all';
+    let expanded = false;
+
+    btn.addEventListener('click', () => {
+      const cls = expanded ? 'sf-dump-expanded' : 'sf-dump-compact';
+      const newCls = expanded ? 'sf-dump-compact' : 'sf-dump-expanded';
+      const arrow = expanded ? '▶' : '▼';
+
+      dump.querySelectorAll('.' + cls).forEach(samp => {
+        samp.className = samp.className.replace(cls, newCls);
+        const toggle = samp.previousSibling;
+        if (toggle && toggle.tagName === 'A') {
+          toggle.lastChild.innerHTML = expanded ? '&#9654;' : '&#9660;';
+        }
+      });
+
+      expanded = !expanded;
+      btn.textContent = expanded ? '▼ Collapse all' : '▶ Expand all';
+    });
+
+    dump.insertBefore(btn, dump.firstChild);
+  }
+
+  // Handle dumps already in the DOM
+  document.querySelectorAll('pre.sf-dump').forEach(addButton);
+
+  // Handle dumps injected later (AJAX, debug toolbar, etc.)
+  new MutationObserver(mutations => {
+    for (const m of mutations) {
+      for (const node of m.addedNodes) {
+        if (node.nodeType !== 1) continue;
+        if (node.matches?.('pre.sf-dump')) addButton(node);
+        node.querySelectorAll?.('pre.sf-dump').forEach(addButton);
+      }
+    }
+  }).observe(document.body, { childList: true, subtree: true });
+})();
